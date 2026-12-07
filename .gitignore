@@ -1,0 +1,6 @@
+*.wav
+*.mp3
+tmp_openvoice/
+checkpoints_v2/
+.venv/
+guion.txt
