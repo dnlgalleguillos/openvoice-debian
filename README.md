@@ -17,6 +17,12 @@ guion.txt ──► edge-tts ──► audio "Catalina" ──► OpenVoice (ton
                                     voz_ref.wav (30 s de mi voz)
 ```
 
+## Ejemplo: antes y después
+
+▶️ [Ver / escuchar el ejemplo](ejemplo/ejemplo_antes_despues.mp4) — primero la voz original de edge-tts (*Catalina*), luego la misma frase convertida al timbre de mi voz con OpenVoice V2 (`--tau 0.3`).
+
+> Texto (fragmento de una narración real, ~6 s): *"Once riesgos de fatalidad... reunidos en un solo documento. ¡Bienvenidos!"*
+
 ---
 
 ## 1. Requisitos
