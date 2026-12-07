@@ -1,53 +1,53 @@
-# Clonar mi voz en Debian (GNOME) con edge-tts + OpenVoice V2
+# Clone your own voice on Debian (GNOME) with edge-tts + OpenVoice V2
 
-Guía paso a paso de cómo generé narraciones largas en español con **mi propia voz**, en un PC con Debian 13 y **sin GPU** (solo CPU).
+A step-by-step guide to how I generated long Spanish narrations in **my own voice** on a Debian 13 PC with **no GPU** (CPU only).
 
-La idea combina dos herramientas gratuitas:
+The approach combines two free tools:
 
-| Paso | Herramienta | Qué aporta |
-|------|-------------|------------|
-| 1 | [edge-tts](https://github.com/rany2/edge-tts) | Lee el guion con una voz neural de Microsoft (ej. `es-CL-CatalinaNeural`): buena fluidez, pausas y entonación. |
-| 2 | [OpenVoice V2](https://github.com/myshell-ai/OpenVoice) | Cambia el **timbre** de ese audio por el de mi voz, usando un clip de referencia de ~30 s. |
+| Step | Tool | What it does |
+|------|------|--------------|
+| 1 | [edge-tts](https://github.com/rany2/edge-tts) | Reads the script with a Microsoft neural voice (e.g. `es-CL-CatalinaNeural`): natural pacing, pauses and intonation. |
+| 2 | [OpenVoice V2](https://github.com/myshell-ai/OpenVoice) | Swaps the **timbre** of that audio for your voice, using a ~30 s reference clip. |
 
-Resultado: el ritmo de edge-tts con el color de voz propio.
+Result: edge-tts rhythm with your own voice color.
 
 ```
-guion.txt ──► edge-tts ──► audio "Catalina" ──► OpenVoice (tone color converter) ──► mi voz
-                                                      ▲
-                                    voz_ref.wav (30 s de mi voz)
+script.txt ──► edge-tts ──► "Catalina" audio ──► OpenVoice (tone color converter) ──► your voice
+                                                        ▲
+                                         my_voice.wav (30 s of your voice)
 ```
 
-## Ejemplo: antes y después
+## Example: before and after
 
-▶️ [Ver / escuchar el ejemplo](ejemplo/ejemplo_antes_despues.mp4) — primero la voz original de edge-tts (*Catalina*), luego la misma frase convertida al timbre de mi voz con OpenVoice V2 (`--tau 0.3`).
+▶️ [Watch / listen to the example](example/before_after.mp4): first the original edge-tts voice (*Catalina*), then the same sentence converted to my voice's timbre with OpenVoice V2 (`--tau 0.3`).
 
-> Texto (fragmento de una narración real, ~6 s): *"Once riesgos de fatalidad... reunidos en un solo documento. ¡Bienvenidos!"*
+> Text (a ~6 s excerpt from a real narration, in Spanish): *"Once riesgos de fatalidad... reunidos en un solo documento. ¡Bienvenidos!"* ("Eleven fatality risks... gathered in a single document. Welcome!")
 
 ---
 
-## 1. Requisitos
+## 1. Requirements
 
-- Debian 13 (probado en GNOME, kernel 6.12)
-- ~3 GB libres en disco
-- Conexión a internet (edge-tts usa el servicio en línea de Microsoft)
-- Un clip de tu voz de **10–30 segundos**, limpio, sin música ni ruido (`voz_ref.wav`)
+- Debian 13 (tested on GNOME, kernel 6.12)
+- ~3 GB of free disk space
+- Internet connection (edge-tts uses Microsoft's online service)
+- A **10–30 second** clip of your voice: clean, no music or background noise (`my_voice.wav`)
 
-Paquetes del sistema:
+System packages:
 
 ```bash
 sudo apt update
 sudo apt install -y git ffmpeg unzip curl libsndfile1
 ```
 
-Instalar [uv](https://docs.astral.sh/uv/) (gestor de Python rápido; permite usar Python 3.9 sin tocar el del sistema):
+Install [uv](https://docs.astral.sh/uv/) (a fast Python manager that lets you use Python 3.9 without touching the system Python):
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-> ¿Por qué Python 3.9? Debian 13 trae Python 3.13, pero OpenVoice fija versiones antiguas (`numpy==1.22.0`, `librosa==0.9.1`) que no se instalan en 3.13.
+> Why Python 3.9? Debian 13 ships Python 3.13, but OpenVoice pins old versions (`numpy==1.22.0`, `librosa==0.9.1`) that don't install on 3.13.
 
-## 2. Clonar OpenVoice y crear el entorno
+## 2. Clone OpenVoice and create the environment
 
 ```bash
 git clone https://github.com/myshell-ai/OpenVoice.git
@@ -56,17 +56,17 @@ uv venv --python 3.9
 source .venv/bin/activate
 ```
 
-## 3. Instalar PyTorch (versión CPU)
+## 3. Install PyTorch (CPU build)
 
-Sin tarjeta NVIDIA, conviene la versión CPU (descarga mucho más liviana):
+Without an NVIDIA card, the CPU build is the way to go (a much smaller download):
 
 ```bash
 uv pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
 ```
 
-## 4. Instalar OpenVoice
+## 4. Install OpenVoice
 
-`requirements.txt` pide `faster-whisper==0.9.0`, que arrastra una versión vieja de `av` que **no compila** con el FFmpeg 7 de Debian 13. La solución es forzar versiones más nuevas con un archivo de overrides:
+`requirements.txt` asks for `faster-whisper==0.9.0`, which pulls in an old version of `av` that **fails to build** against Debian 13's FFmpeg 7. The fix is to force newer versions with an overrides file (also included in this repo as [`overrides.txt`](overrides.txt)):
 
 ```bash
 cat > overrides.txt << 'EOF'
@@ -78,74 +78,77 @@ uv pip install -e . --override overrides.txt
 uv pip install edge-tts
 ```
 
-## 5. Descargar los checkpoints de OpenVoice V2
+## 5. Download the OpenVoice V2 checkpoints
 
 ```bash
 curl -LO https://myshell-public-repo-host.s3.amazonaws.com/openvoice/checkpoints_v2_0417.zip
 unzip checkpoints_v2_0417.zip
 ```
 
-Debe quedar la carpeta `checkpoints_v2/converter/` con `checkpoint.pth` y `config.json`.
+You should end up with `checkpoints_v2/converter/` containing `checkpoint.pth` and `config.json`.
 
-## 6. Preparar los archivos
+## 6. Prepare your files
 
-- **`voz_ref.wav`**: tu clip de referencia (yo usé uno de 30 s). Si lo tienes en mp3:
+- **`my_voice.wav`**: your reference clip (I used a 30 s one). If it's an mp3:
   ```bash
-  ffmpeg -i mi_voz.mp3 -ac 1 -ar 22050 voz_ref.wav
+  ffmpeg -i my_voice.mp3 -ac 1 -ar 22050 my_voice.wav
   ```
-- **`guion.txt`**: el texto a narrar. **Cada párrafo separado por una línea en blanco**; cada párrafo se genera por separado y luego se unen con una pausa.
+- **`script.txt`**: the text to narrate. **Separate paragraphs with a blank line**: each paragraph is generated on its own, then they're joined with a pause.
 
-Consejos para el guion (edge-tts no usa etiquetas de emoción):
-- La expresión sale de la puntuación: `¿ ?`, `¡ !`, comas y `...` para pausas.
-- Escribe siglas y números como se pronuncian: "erre efe uno", "dos mil veintiséis".
+Script tips (edge-tts has no emotion tags):
+- Expression comes from punctuation: `¿ ?`, `¡ !`, commas, and `...` for pauses.
+- Write acronyms and numbers the way they're spoken, e.g. "erre efe uno" instead of "RF1", "dos mil veintiséis" instead of "2026".
+- Everything in the file is read aloud, including headings or notes, so keep only the narration text.
 
-## 7. El script: `edge_a_mi_voz.py`
+## 7. The script: `edge_to_my_voice.py`
 
-Copia [`edge_a_mi_voz.py`](edge_a_mi_voz.py) de este repositorio en la carpeta `OpenVoice`. Lo que hace:
+Copy [`edge_to_my_voice.py`](edge_to_my_voice.py) from this repo into the `OpenVoice` folder. What it does:
 
-1. Carga el *tone color converter* de OpenVoice V2.
-2. Extrae la "huella" de tu voz desde `voz_ref.wav` (se guarda en caché en `tmp_openvoice/`).
-3. Genera un texto de calibración con la voz de edge-tts y extrae también su huella (caché).
-4. Por cada párrafo: edge-tts → wav → conversión al timbre de tu voz → `parrafo_XX.wav`.
-5. Une todos los párrafos con silencios usando ffmpeg.
+1. Loads the OpenVoice V2 *tone color converter*.
+2. Extracts the "fingerprint" (speaker embedding) of your voice from `my_voice.wav`, cached in `tmp_openvoice/`.
+3. Speaks a calibration text with the edge-tts voice and extracts its fingerprint too (also cached).
+4. For each paragraph: edge-tts → wav → conversion to your voice's timbre → `paragraph_XX.wav`.
+5. Joins all paragraphs with silences using ffmpeg.
 
-## 8. Generar el audio
+## 8. Generate the audio
 
 ```bash
 source .venv/bin/activate
-python edge_a_mi_voz.py --ref voz_ref.wav --texto guion.txt --salida narracion.wav
+python edge_to_my_voice.py --ref my_voice.wav --text script.txt --out narration.wav
 ```
 
-Opciones:
+Options:
 
-| Opción | Por defecto | Uso |
-|--------|-------------|-----|
-| `--voz` | `es-CL-CatalinaNeural` | Voz de origen. Usa una del **mismo género** que tu voz (ej. `es-CL-LorenzoNeural` para voz masculina). Lista completa: `edge-tts --list-voices \| grep es-` |
-| `--rate` | `+0%` | Velocidad de habla, ej. `-5%` o `+10%` |
-| `--tau` | `0.3` | Intensidad de la conversión (0.1–0.5). Más bajo = se parece más a tu voz, pero con más artefactos |
-| `--pausa` | `0.6` | Segundos de silencio entre párrafos |
+| Option | Default | Use |
+|--------|---------|-----|
+| `--voice` | `es-CL-CatalinaNeural` | Source voice. Pick one with the **same gender** as your voice (e.g. `es-CL-LorenzoNeural` for a male voice). Full list: `edge-tts --list-voices` |
+| `--rate` | `+0%` | Speaking rate, e.g. `-5%` or `+10%` |
+| `--tau` | `0.3` | Conversion strength (0.1–0.5). Lower = closer to your voice, but with more artifacts |
+| `--pause` | `0.6` | Seconds of silence between paragraphs |
 
-Salida: `parrafo_01.wav`, `parrafo_02.wav`, … (útiles para regrabar uno solo) y el archivo final unido.
+Output: `paragraph_01.wav`, `paragraph_02.wav`, … (handy for redoing just one) plus the final joined file.
 
-> En CPU la primera ejecución tarda más (análisis de voces); las siguientes reutilizan la caché de `tmp_openvoice/`. Si cambias `voz_ref.wav` por otro archivo con el **mismo nombre**, borra `tmp_openvoice/se_destino_*.pth`.
+> On CPU the first run takes longer (voice analysis); later runs reuse the cache in `tmp_openvoice/`. If you replace your reference clip with a different recording under the **same file name**, delete `tmp_openvoice/se_target_*.pth`.
+>
+> For another language, change `--voice` and rewrite `CALIBRATION_TEXT` in the script in that language.
 
-## 9. Problemas que encontré
+## 9. Problems I ran into
 
-| Problema | Solución |
-|----------|----------|
-| `numpy==1.22.0` / `librosa` no instalan | Usar Python 3.9 con `uv venv --python 3.9` |
-| Error compilando `av` al instalar OpenVoice | `--override overrides.txt` con `faster-whisper>=1.0.0` y `av>=11` |
-| `uv pip install -e` falla | Falta el punto: `uv pip install -e .` |
-| Descarga lenta de torch con CUDA | Usar el índice CPU: `--index-url https://download.pytorch.org/whl/cpu` |
-| La voz suena "metálica" | Subir `--tau` (0.4–0.5) o usar un clip de referencia más limpio |
-| No se parece a mi voz | Bajar `--tau`, y usar una voz de edge-tts del mismo género |
+| Problem | Fix |
+|---------|-----|
+| `numpy==1.22.0` / `librosa` won't install | Use Python 3.9 via `uv venv --python 3.9` |
+| `av` fails to build while installing OpenVoice | `--override overrides.txt` with `faster-whisper>=1.0.0` and `av>=11` |
+| `uv pip install -e` fails | Missing the dot: `uv pip install -e .` |
+| Slow torch download (CUDA build) | Use the CPU index: `--index-url https://download.pytorch.org/whl/cpu` |
+| The voice sounds "metallic" | Raise `--tau` (0.4–0.5) or use a cleaner reference clip |
+| It doesn't sound like me | Lower `--tau`, and use an edge-tts voice of the same gender |
 
-## 10. Uso responsable
+## 10. Responsible use
 
-Clona solo **tu propia voz** o la de alguien que te haya dado permiso explícito. Este repositorio no incluye mi clip de voz.
+Only clone **your own voice**, or the voice of someone who has given you explicit permission. This repo does not include my reference voice clip.
 
-## Créditos
+## Credits
 
-- [OpenVoice](https://github.com/myshell-ai/OpenVoice) — MyShell (licencia MIT)
+- [OpenVoice](https://github.com/myshell-ai/OpenVoice) by MyShell (MIT license)
 - [edge-tts](https://github.com/rany2/edge-tts)
-- Guía y script escritos con ayuda de [Claude Code](https://claude.com/claude-code)
+- Guide and script written with help from [Claude Code](https://claude.com/claude-code)
