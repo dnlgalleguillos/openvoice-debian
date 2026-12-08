@@ -120,8 +120,8 @@ Copy [`edge_to_my_voice.py`](edge_to_my_voice.py) from this repo into the `OpenV
 2. Loads the OpenVoice V2 *tone color converter*.
 3. Extracts the "fingerprint" (speaker embedding) of your voice from `my_voice.wav`, cached in `tmp_openvoice/`.
 4. Speaks a calibration text with the edge-tts voice and extracts its fingerprint too (also cached).
-5. For each block: edge-tts → wav → conversion to your voice's timbre → `paragraph_XX.wav`.
-6. Joins all blocks with silences using ffmpeg.
+5. For each block: edge-tts → wav → conversion to your voice's timbre → `blocks/block_XX.wav`.
+6. Joins all blocks with silences using ffmpeg into `outputs/<name>/<name>.wav`.
 
 With `--no-clone`, steps 2–4 and the conversion are skipped: you get the edge-tts voice as is.
 
@@ -129,7 +129,7 @@ With `--no-clone`, steps 2–4 and the conversion are skipped: you get the edge-
 
 ```bash
 source .venv/bin/activate
-python edge_to_my_voice.py --ref my_voice.wav --text script.txt --out narration.wav
+python edge_to_my_voice.py --ref my_voice.wav --text script.txt --out module1.wav
 ```
 
 Options:
@@ -143,16 +143,28 @@ Options:
 | `--pause` | `0.8` | Seconds of silence between blocks |
 | `--short-pause` | `0.35` | Seconds of silence for a standalone `...` |
 | `--no-clone` | off | Skip OpenVoice and keep the edge-tts voice (no `--ref` needed) |
-| `--prefix` | `paragraph` | Name of the per-block files |
+| `--folder` | `outputs` | Where results are saved |
 
-Output: `paragraph_01.wav`, `paragraph_02.wav`, … (handy for redoing just one) plus the final joined file.
+Each run gets its own folder, named after `--out`, so new narrations never mix with old ones:
+
+```
+outputs/
+└── module1/
+    ├── module1.wav          ← full narration
+    ├── script_used.txt      ← copy of the script it was made from
+    └── blocks/
+        ├── block_01.wav     ← each block on its own (handy for redoing just one)
+        └── block_02.wav
+```
+
+Running again with the same `--out` overwrites that folder; use a new name (e.g. `module1_v2.wav`) to keep both.
 
 ### Cloned or not?
 
 OpenVoice only copies the **timbre** of the reference voice. Rhythm, accent and fluency always come from the edge-tts voice, and the conversion adds some artifacts. So if the edge-tts voice is already close to what you want (in my case a fluent Chilean female voice, `es-CL-CatalinaNeural`), the most fluent result is to skip cloning:
 
 ```bash
-python edge_to_my_voice.py --text script.txt --out narration.wav --no-clone
+python edge_to_my_voice.py --text script.txt --out module1.wav --no-clone
 ```
 
 That's what I ended up using for my final narration. If you need one exact voice from a commercial service, generating directly there will sound better than converting.

@@ -3,7 +3,12 @@
 edge-tts (fluency) + OpenVoice V2 (the timbre of your reference voice).
 
 Usage (inside the OpenVoice folder, with the virtual environment activated):
-    python edge_to_my_voice.py --ref my_voice.wav --text script.txt --out narration.wav
+    python edge_to_my_voice.py --ref my_voice.wav --text script.txt --out module1.wav
+
+Output (one folder per --out name):
+    outputs/module1/module1.wav            full narration
+    outputs/module1/blocks/block_01.wav    each block on its own
+    outputs/module1/script_used.txt        copy of the script it was made from
 
 Script format:
     [Slide 1]  (--rate=-3% --pitch=+2Hz)
@@ -30,6 +35,7 @@ import argparse
 import asyncio
 import os
 import re
+import shutil
 import subprocess
 
 TMP = "tmp_openvoice"
@@ -130,11 +136,19 @@ def main():
     p.add_argument("--pause", type=float, default=0.8, help="silence between blocks (s)")
     p.add_argument("--short-pause", type=float, default=0.35, help='pause for a standalone "..." (s)')
     p.add_argument("--no-clone", action="store_true", help="skip OpenVoice")
-    p.add_argument("--prefix", default="paragraph", help="file name prefix for each block")
+    p.add_argument("--folder", default="outputs", help="where results are saved")
     args = p.parse_args()
     if not args.no_clone and not args.ref:
         p.error("--ref is required (or use --no-clone)")
     os.makedirs(TMP, exist_ok=True)
+
+    # Everything from this run goes to outputs/<name>/
+    name_out = os.path.splitext(os.path.basename(args.out))[0]
+    dest = os.path.join(args.folder, name_out)
+    blocks_dir = os.path.join(dest, "blocks")
+    os.makedirs(blocks_dir, exist_ok=True)
+    final = os.path.join(dest, os.path.basename(args.out))
+    shutil.copy(args.text, os.path.join(dest, "script_used.txt"))
 
     blocks = read_script(args.text, args.rate, args.pitch)
     print(f"{len(blocks)} blocks to narrate")
@@ -171,7 +185,7 @@ def main():
     for i, (name, text, rate, pitch) in enumerate(blocks, 1):
         print(f"[{i}/{len(blocks)}] {name or ''} (rate {rate}, pitch {pitch}) {text[:50]}...")
         src = block_edge(i, text, args.voice, rate, pitch, args.short_pause)
-        out = f"{args.prefix}_{i:02d}.wav"
+        out = os.path.join(blocks_dir, f"block_{i:02d}.wav")
         if args.no_clone:
             ffmpeg("-i", src, "-c:a", "pcm_s16le", out)
         else:
@@ -184,8 +198,9 @@ def main():
         if j:
             parts.append(silence(args.pause))
         parts.append(s)
-    join(parts, args.out)
-    print(f"Done: {args.out}")
+    join(parts, final)
+    print(f"Done: {final}")
+    print(f"Single blocks in: {blocks_dir}/")
 
 
 if __name__ == "__main__":
