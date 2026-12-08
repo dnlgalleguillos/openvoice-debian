@@ -93,22 +93,37 @@ You should end up with `checkpoints_v2/converter/` containing `checkpoint.pth` a
   ```bash
   ffmpeg -i my_voice.mp3 -ac 1 -ar 22050 my_voice.wav
   ```
-- **`script.txt`**: the text to narrate. **Separate paragraphs with a blank line**: each paragraph is generated on its own, then they're joined with a pause.
+- **`script.txt`**: the text to narrate, split into blocks (e.g. one per slide) separated by a blank line. Each block can start with a `[...]` header that is **not read aloud** and can carry its own `--rate` / `--pitch`:
+
+  ```text
+  Notes for myself: this block has no [header], so it is skipped.
+
+  [Slide 1]  (--rate=-3% --pitch=+2Hz)
+  Once riesgos de fatalidad... reunidos en un solo documento. ... ¡Bienvenidos!
+
+  [Slide 2]
+  ¿Qué es el portafolio? ... Codelco reunió sus estándares en un único documento.
+  ```
+
+  If the script has no `[...]` headers at all, every block is read.
 
 Script tips (edge-tts has no emotion tags):
-- Expression comes from punctuation: `¿ ?`, `¡ !`, commas, and `...` for pauses.
+- Expression comes from punctuation: `¿ ?`, `¡ !`, commas, and `...`.
+- A **standalone** `...` between sentences (`. ... `) becomes a real pause (`--short-pause`, 0.35 s). A `...` attached to a word (`fatalidad...`) is left to edge-tts as a suspense pause.
 - Write acronyms and numbers the way they're spoken, e.g. "erre efe uno" instead of "RF1", "dos mil veintiséis" instead of "2026".
-- Everything in the file is read aloud, including headings or notes, so keep only the narration text.
 
 ## 7. The script: `edge_to_my_voice.py`
 
 Copy [`edge_to_my_voice.py`](edge_to_my_voice.py) from this repo into the `OpenVoice` folder. What it does:
 
-1. Loads the OpenVoice V2 *tone color converter*.
-2. Extracts the "fingerprint" (speaker embedding) of your voice from `my_voice.wav`, cached in `tmp_openvoice/`.
-3. Speaks a calibration text with the edge-tts voice and extracts its fingerprint too (also cached).
-4. For each paragraph: edge-tts → wav → conversion to your voice's timbre → `paragraph_XX.wav`.
-5. Joins all paragraphs with silences using ffmpeg.
+1. Reads the script: skips notes, takes `--rate` / `--pitch` from each `[...]` header, and turns standalone `...` into real pauses.
+2. Loads the OpenVoice V2 *tone color converter*.
+3. Extracts the "fingerprint" (speaker embedding) of your voice from `my_voice.wav`, cached in `tmp_openvoice/`.
+4. Speaks a calibration text with the edge-tts voice and extracts its fingerprint too (also cached).
+5. For each block: edge-tts → wav → conversion to your voice's timbre → `paragraph_XX.wav`.
+6. Joins all blocks with silences using ffmpeg.
+
+With `--no-clone`, steps 2–4 and the conversion are skipped: you get the edge-tts voice as is.
 
 ## 8. Generate the audio
 
@@ -122,11 +137,25 @@ Options:
 | Option | Default | Use |
 |--------|---------|-----|
 | `--voice` | `es-CL-CatalinaNeural` | Source voice. Pick one with the **same gender** as your voice (e.g. `es-CL-LorenzoNeural` for a male voice). Full list: `edge-tts --list-voices` |
-| `--rate` | `+0%` | Speaking rate, e.g. `-5%` or `+10%` |
+| `--rate` | `+0%` | Default speaking rate, e.g. `-5%` or `+10%` (a block's header overrides it) |
+| `--pitch` | `+0Hz` | Default pitch, e.g. `+2Hz` (a block's header overrides it) |
 | `--tau` | `0.3` | Conversion strength (0.1–0.5). Lower = closer to your voice, but with more artifacts |
-| `--pause` | `0.6` | Seconds of silence between paragraphs |
+| `--pause` | `0.8` | Seconds of silence between blocks |
+| `--short-pause` | `0.35` | Seconds of silence for a standalone `...` |
+| `--no-clone` | off | Skip OpenVoice and keep the edge-tts voice (no `--ref` needed) |
+| `--prefix` | `paragraph` | Name of the per-block files |
 
 Output: `paragraph_01.wav`, `paragraph_02.wav`, … (handy for redoing just one) plus the final joined file.
+
+### Cloned or not?
+
+OpenVoice only copies the **timbre** of the reference voice. Rhythm, accent and fluency always come from the edge-tts voice, and the conversion adds some artifacts. So if the edge-tts voice is already close to what you want (in my case a fluent Chilean female voice, `es-CL-CatalinaNeural`), the most fluent result is to skip cloning:
+
+```bash
+python edge_to_my_voice.py --text script.txt --out narration.wav --no-clone
+```
+
+That's what I ended up using for my final narration. If you need one exact voice from a commercial service, generating directly there will sound better than converting.
 
 > On CPU the first run takes longer (voice analysis); later runs reuse the cache in `tmp_openvoice/`. If you replace your reference clip with a different recording under the **same file name**, delete `tmp_openvoice/se_target_*.pth`.
 >
@@ -136,6 +165,8 @@ Output: `paragraph_01.wav`, `paragraph_02.wav`, … (handy for redoing just one)
 
 | Problem | Fix |
 |---------|-----|
+| Headers like `[Slide 1] (--rate=-3% ...)` or notes were read aloud | Use the current script: `[...]` lines are never read, and their `--rate` / `--pitch` are applied |
+| The result isn't fluent enough | Try `--no-clone`: conversion keeps edge-tts rhythm but adds artifacts |
 | `numpy==1.22.0` / `librosa` won't install | Use Python 3.9 via `uv venv --python 3.9` |
 | `av` fails to build while installing OpenVoice | `--override overrides.txt` with `faster-whisper>=1.0.0` and `av>=11` |
 | `uv pip install -e` fails | Missing the dot: `uv pip install -e .` |
